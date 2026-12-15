@@ -1,0 +1,86 @@
+set -e
+
+mkdir -p layers/poky/meta
+cd layers/poky
+git init -q
+git config user.name test
+git config user.email test@example.com
+echo 'private layer' > meta/layer.conf
+cat > oe-init-build-env <<'EOF'
+cd "$1"
+EOF
+git add meta/layer.conf oe-init-build-env
+git commit -q -m 'initial commit'
+revision=$(git rev-parse HEAD)
+cd ../..
+
+cat > menu.json <<EOF
+{
+    "base-distribution": "poky",
+    "sources": [
+        {
+            "method": "ignore",
+            "url": "https://private.example.invalid/company/private-layer.git",
+            "dir": "poky",
+            "provenance-uri": "urn:customer:source:private-layer"
+        }
+    ],
+    "builds": {
+        "image": {
+            "target": "test-image",
+            "layers": ["poky/meta"]
+        }
+    },
+    "attest": {
+        "subjects": [
+            {"name": "install-image", "path": "tmp/deploy/images/qemu/install.wic"},
+            {"name": "update-image", "path": "tmp/deploy/images/qemu/update.tar.bz2"}
+        ]
+    },
+    "hooks": {
+        "post-build": [
+            {"command": "/bin/sh", "args": ["$S/attest-hook.sh", "post-build"]}
+        ],
+        "pre-attest": [
+            {"command": "/bin/sh", "args": ["$S/attest-hook.sh", "pre-attest"]}
+        ],
+        "post-attest": [
+            {"command": "/bin/sh", "args": ["$S/attest-hook.sh", "post-attest"]}
+        ]
+    }
+}
+EOF
+cat > bitbake <<'EOF'
+#!/bin/sh
+set -e
+mkdir -p tmp/deploy/images/qemu
+printf 'install-image\n' > tmp/deploy/images/qemu/install.wic
+printf 'update-image\n' > tmp/deploy/images/qemu/update.tar.bz2
+EOF
+chmod +x bitbake
+PATH=$T:$PATH
+export PATH
+
+cooker cook menu.json image
+filesExist builds/build-image/attestations 'attestation-*.json' 1
+attestation=$(find builds/build-image/attestations -type f -name 'attestation-*.json')
+python3 "$S/check-attestation.py" "$attestation" "$revision" builds/build-image
+textInFile builds/build-image/attest-hooks.log '^post-build[|]image$' 1
+textInFile builds/build-image/attest-hooks.log '^pre-attest[|]image$' 1
+textInFile builds/build-image/attest-hooks.log '^post-attest[|]image$' 1
+
+# The standalone subcommand can attest the last successful build again.
+cp builds/build-image/tmp/deploy/images/qemu/install.wic signed-image.wic
+echo tampered >> builds/build-image/tmp/deploy/images/qemu/install.wic
+expect_fail cooker attest image
+mv signed-image.wic builds/build-image/tmp/deploy/images/qemu/install.wic
+filesExist builds/build-image/attestations 'attestation-*.json' 1
+cooker attest image
+filesExist builds/build-image/attestations 'attestation-*.json' 2
+
+# The attestation section is required for the standalone command.
+cat > no-attest-menu.json <<EOF
+{"sources": [], "builds": {}}
+EOF
+cooker init -f no-attest-menu.json
+expect_fail cooker attest
