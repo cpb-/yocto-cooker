@@ -309,6 +309,9 @@ mandatory. Otherwise, this is the place to store the downloaded layer.
 - `branch`: the `git` branch to use. Especially useful when no `rev` is
 given.
 - `rev`: the `git` tag or index of the revision desired.
+- `provenance-uri`: an optional URI used to identify this source in generated
+attestations. It is only useful when the menu has an `attest` section, and
+helps avoid publishing a private or local fetch URL.
 
 `cooker` aims to build reproducible systems.
 Using a specific `rev` number for each layer is the best way to do this.
@@ -325,16 +328,18 @@ Each event contains an ordered array of commands. The `command` is executed
 directly by `cooker` and `args` is an optional array of arguments.
 
 The supported events are `pre-init`, `post-init`, `pre-update`, `post-update`,
-`pre-generate`, `post-generate`, `pre-build`, and `post-build`. Init and update
-hooks run once per command in the project directory by default. Generate and
-build hooks run once for each buildable configuration; their default directory
-is that build's directory, and `BUILD_NAME` contains its name. A facultative
-`dir` could be added (it is resolved the event's default directory).
+`pre-generate`, `post-generate`, `pre-build`, `post-build`, `pre-attest`, and
+`post-attest`. Init and update hooks run once per command in the project
+directory by default. Generate and build hooks run once for each buildable
+configuration. Their default directory is that build's directory, and
+`BUILD_NAME` contains its name. A facultative `dir` could be added (it is
+resolved from the event's default directory).
 
 The process inherits Cooker’s environment. Values in the optional `environment`
 object override inherited variables. Cooker sets `COOKER_PROJECT_DIR` to the
-absolute project directory for every hook, and sets `BUILD_NAME` for generate
-and build hooks.
+absolute project directory for every hook, and sets `BUILD_NAME` for generate,
+build, and attest hooks. `ATTESTATION_FILE` is also set for
+`post-attest` hooks to identify the generated statement.
 
 The optional `status` attribute defaults to `use`, which makes a non-zero
 command exit status fail `cooker`. Set it to `ignore` to log a warning and
@@ -358,6 +363,37 @@ continue. Failure to start a command remains an error.
 Hooks run directly without a shell, so this example uses `/bin/sh` to expand
 `COOKER_PROJECT_DIR` in the script path.
 
+### Attestation
+
+An optional `attest` section enables SLSA provenance generation after builds
+when using `cooker cook`, or explicitly with `cooker attest [builds...]`. Each
+subject names one file pattern relative to the build directory; each pattern
+must match exactly one regular file. `output-dir` is relative to that build
+configuration and defaults to `attestations`.
+
+```json
+"attest": {
+    "subjects": [
+        {"name": "install-image", "path": "tmp/deploy/images/*/image.wic"},
+        {"name": "update-image", "path": "tmp/deploy/images/*/image.tar.bz2"}
+    ],
+    "output-dir": "attestations"
+}
+```
+
+Cooker records the successful build inputs in `.cooker-build.json` and uses
+that record to create an in-toto statement with the SLSA Provenance predicate.
+Git source repositories must be clean; their resolved commits are recorded.
+`provenance-uri` can replace a private or local fetch URL in the attestation.
+The generated statement is currently unsigned; it does not by itself establish
+SLSA Build L2 or L3 authenticity.
+
+`pre-attest` and `post-attest` hooks run around subject collection and
+attestation generation. `pre-attest` runs before Cooker checks the image against
+the hash captured after `post-build`, so it cannot change the image. A
+`post-attest` hook can sign or wrap the statement using `ATTESTATION_FILE`.
+Avoid changing subject files from `post-attest`, since their digests are
+already recorded.
 
 ### Common layers
 

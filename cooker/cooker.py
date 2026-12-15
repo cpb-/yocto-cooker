@@ -2,6 +2,8 @@
 """cooker.py: meta build tool for Yocto Project based Linux embedded systems."""
 
 import argparse
+import glob
+import hashlib
 import importlib.resources
 import json
 import os
@@ -9,11 +11,13 @@ import re
 import shlex
 import shutil
 import sys
+import uuid
 from collections.abc import Iterable, Mapping
+from datetime import datetime, timezone
 from hashlib import file_digest
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import jsonschema
 import pyjson5
@@ -24,6 +28,11 @@ from .os_calls import DryRunOsCalls, OsCalls, OsCallsBase
 
 __version__ = "1.6.0"
 BITBAKE_VERSION_MINIMUM = 2
+SLSA_PROVENANCE_PREDICATE = "https://slsa.dev/provenance/v1"
+IN_TOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
+SLSA_BUILD_TYPE = (
+    "https://github.com/cpb-/yocto-cooker/blob/master/doc/slsa-buildtype-v1.md"
+)
 
 
 def debug(*args):
@@ -481,7 +490,7 @@ class CookerCommands:
             "explicitly in the menu."
         )
 
-    def run_hooks(self, event, build=None):
+    def run_hooks(self, event, build=None, extra_environment=None):
         """Run hooks for a lifecycle event, in menu order."""
         hooks = self.menu.get("hooks", {}).get(event, [])
         if not hooks:
@@ -503,6 +512,8 @@ class CookerCommands:
             )
             if build:
                 environment["BUILD_NAME"] = build.name()
+            if extra_environment:
+                environment.update(extra_environment)
 
             info(f"Running {event} hook:", shlex.join(command))
             try:
@@ -1104,13 +1115,299 @@ class CookerCommands:
             if tree and build.ancestors_:
                 info("builds ancestors:", [n.name() for n in build.ancestors_])
 
+    @staticmethod
+    def timestamp():
+        return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
+            "+00:00", "Z"
+        )
+
+    def effective_menu_digest(self):
+        menu = json.dumps(
+            self.menu, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        return hashlib.sha256(menu).hexdigest()
+
+    def source_provenance_uri(self, source, local_dir):
+        provenance_uri = source.get("provenance-uri")
+        if provenance_uri:
+            if not urlparse(provenance_uri).scheme:
+                fatal_error("provenance-uri must be an absolute URI")
+            return provenance_uri
+
+        source_id = Path(source.get("dir", local_dir)).name
+        source_url = source.get("url", "")
+        if "://" not in source_url and ":" in source_url:
+            host_path = source_url.rsplit("@", 1)[-1]
+            host, path = host_path.split(":", 1)
+            return f"git+ssh://{host}/{path}"
+
+        parsed = urlparse(source_url)
+        if parsed.scheme == "file":
+            return "urn:yocto-cooker:source:" + quote(source_id, safe="")
+        if parsed.scheme:
+            netloc = parsed.netloc.rsplit("@", 1)[-1]
+            public_url = parsed._replace(
+                netloc=netloc, query="", fragment=""
+            ).geturl()
+            return "git+" + public_url
+        return "urn:yocto-cooker:source:" + quote(source_id, safe="")
+
+    def source_dependencies(self):
+        dependencies = []
+        for source in self.menu.get("sources", []):
+            local_dir, _ = self.local_dir_from_source(source)
+            if not os.path.isdir(local_dir):
+                fatal_error(f"source directory {local_dir} is missing")
+
+            revision = CookerCall.os.subprocess_run(
+                ["git", "rev-parse", "HEAD"], local_dir
+            )
+            if revision.returncode != 0:
+                fatal_error(
+                    f"source directory {local_dir} is not a Git repository"
+                )
+
+            status = CookerCall.os.subprocess_run(
+                ["git", "status", "--porcelain", "--untracked-files=all"],
+                local_dir,
+            )
+            if status.returncode != 0:
+                fatal_error(f"Unable to inspect source directory {local_dir}")
+            if status.stdout.strip():
+                fatal_error(
+                    f"Cannot attest a build with modified source directory {local_dir}"
+                )
+
+            source_id = Path(source.get("dir", local_dir)).name
+            dependencies.append(
+                {
+                    "uri": self.source_provenance_uri(source, local_dir),
+                    "name": source_id,
+                    "digest": {
+                        "gitCommit": revision.stdout.decode("utf-8").strip()
+                    },
+                }
+            )
+        return dependencies
+
+    def build_record_path(self, build):
+        return Path(build.dir()) / ".cooker-build.json"
+
+    def create_build_record(self, build, options, started_on):
+        menu_digest = self.effective_menu_digest()
+        dependencies = [
+            {
+                "uri": "urn:yocto-cooker:effective-menu",
+                "name": "effective-menu",
+                "digest": {"sha256": menu_digest},
+            }
+        ]
+        dependencies.extend(self.source_dependencies())
+        return {
+            "version": 1,
+            "menuDigest": menu_digest,
+            "externalParameters": {
+                "buildName": build.name(),
+                "targets": build.targets(),
+                "layers": build.layers(),
+                **options,
+            },
+            "resolvedDependencies": dependencies,
+            "metadata": {
+                "invocationId": str(uuid.uuid4()),
+                "startedOn": started_on,
+            },
+        }
+
+    def save_build_record(self, build, record):
+        path = self.build_record_path(build)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = path.with_suffix(".json.tmp")
+        with temporary_path.open("w", encoding="utf-8") as handle:
+            json.dump(record, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+        os.replace(temporary_path, path)
+
     def build(self, builds, sdk, keepgoing, download):
         debug("Building build-configurations")
 
         for build in self.get_buildable_builds(builds):
+            attestation_enabled = bool(self.menu.get("attest"))
+            build_record = None
+            started_on = self.timestamp()
+            if attestation_enabled and not isinstance(CookerCall.os, DryRunOsCalls):
+                self.build_record_path(build).unlink(missing_ok=True)
+
             self.run_hooks("pre-build", build)
+            if attestation_enabled and not isinstance(CookerCall.os, DryRunOsCalls):
+                build_record = self.create_build_record(
+                    build,
+                    {
+                        "sdk": sdk,
+                        "download": download,
+                        "keepgoing": keepgoing,
+                    },
+                    started_on,
+                )
+
             self.build_targets(build, sdk, keepgoing, download)
             self.run_hooks("post-build", build)
+
+            if build_record is not None:
+                if build_record["resolvedDependencies"][1:] != (
+                    self.source_dependencies()
+                ):
+                    fatal_error("source repositories changed during the build")
+                build_record["subjects"] = self.resolve_attestation_subjects(
+                    build, self.menu["attest"]["subjects"]
+                )
+                build_record["metadata"]["finishedOn"] = self.timestamp()
+                self.save_build_record(build, build_record)
+
+    @staticmethod
+    def _safe_relative_path(value, description):
+        path = Path(value)
+        if path.is_absolute() or ".." in path.parts:
+            fatal_error(
+                f"{description} must be relative and stay within the build directory"
+            )
+        return path
+
+    def resolve_attestation_subjects(self, build, selectors):
+        build_dir = Path(build.dir()).resolve()
+        subjects = []
+        names = set()
+        for selector in selectors:
+            name = selector["name"]
+            if name in names:
+                fatal_error(f"duplicate attestation subject name {name}")
+            names.add(name)
+
+            pattern = self._safe_relative_path(
+                selector["path"], f"path for attestation subject {name}"
+            )
+            matches = sorted(glob.glob(str(build_dir / pattern), recursive=True))
+            files = []
+            for match in matches:
+                path = Path(match).resolve()
+                if os.path.commonpath([str(build_dir), str(path)]) != str(build_dir):
+                    fatal_error(
+                        f"attestation subject {match} resolves outside "
+                        "the build directory"
+                    )
+                if path.is_file():
+                    files.append(path)
+            if len(files) != 1:
+                fatal_error(
+                    f"attestation subject {name} must match exactly one file; "
+                    f"found {len(files)}"
+                )
+
+            with files[0].open("rb") as handle:
+                digest = file_digest(handle, "sha256").hexdigest()
+            subjects.append(
+                {
+                    "name": name,
+                    "digest": {"sha256": digest},
+                }
+            )
+        return subjects
+
+    def attest(self, builds):
+        attest_config = self.menu.get("attest")
+        if not attest_config:
+            fatal_error("attest needs an 'attest' section in the menu")
+
+        selected_builds = self.get_buildable_builds(builds)
+        for build in selected_builds:
+            if isinstance(CookerCall.os, DryRunOsCalls):
+                self.run_hooks("pre-attest", build)
+                info(f"Would generate SLSA provenance for build {build.name()}")
+                output_dir = self._safe_relative_path(
+                    attest_config.get("output-dir", "attestations"),
+                    "attestation output-dir",
+                )
+                expected_file = (
+                    Path(build.dir()) / output_dir / "attestation-DRY-RUN.json"
+                )
+                self.run_hooks(
+                    "post-attest",
+                    build,
+                    {"ATTESTATION_FILE": str(expected_file)},
+                )
+                continue
+
+            record_path = self.build_record_path(build)
+            if not record_path.is_file():
+                fatal_error(
+                    f"No successful build record found for {build.name()}; "
+                    "run 'cooker build' first"
+                )
+            with record_path.open(encoding="utf-8") as handle:
+                try:
+                    record = json.load(handle)
+                except (OSError, json.JSONDecodeError) as error:
+                    fatal_error(
+                        f"Unable to read build record for {build.name()}: {error}"
+                    )
+            if record.get("menuDigest") != self.effective_menu_digest():
+                fatal_error(
+                    f"The menu for build {build.name()} changed after the build"
+                )
+
+            self.run_hooks("pre-attest", build)
+            subjects = self.resolve_attestation_subjects(
+                build, attest_config["subjects"]
+            )
+            if subjects != record.get("subjects"):
+                fatal_error(
+                    f"attestation subjects for build {build.name()} "
+                    "changed after the build"
+                )
+            provenance = {
+                "_type": IN_TOTO_STATEMENT_TYPE,
+                "subject": subjects,
+                "predicateType": SLSA_PROVENANCE_PREDICATE,
+                "predicate": {
+                    "buildDefinition": {
+                        "buildType": SLSA_BUILD_TYPE,
+                        "externalParameters": record["externalParameters"],
+                        "resolvedDependencies": record["resolvedDependencies"],
+                    },
+                    "runDetails": {
+                        "builder": {
+                            "id": "urn:yocto-cooker:local-cli",
+                            "version": {"cooker": __version__},
+                        },
+                        "metadata": record["metadata"],
+                        "byproducts": [],
+                    },
+                },
+            }
+
+            output_dir = self._safe_relative_path(
+                attest_config.get("output-dir", "attestations"),
+                "attestation output-dir",
+            )
+            build_dir = Path(build.dir()).resolve()
+            output_dir = (build_dir / output_dir).resolve()
+            if os.path.commonpath([str(build_dir), str(output_dir)]) != str(build_dir):
+                fatal_error(
+                    "attestation output-dir resolves outside the build directory"
+                )
+            output_dir.mkdir(parents=True, exist_ok=True)
+            output_path = output_dir / f"attestation-{uuid.uuid4()}.json"
+            temporary_path = output_path.with_suffix(".json.tmp")
+            with temporary_path.open("w", encoding="utf-8") as handle:
+                json.dump(provenance, handle, indent=2, ensure_ascii=False)
+                handle.write("\n")
+            os.replace(temporary_path, output_path)
+            info(f"SLSA provenance written to {output_path}")
+            self.run_hooks(
+                "post-attest",
+                build,
+                {"ATTESTATION_FILE": str(output_path)},
+            )
 
     def build_targets(self, build, sdk, keepgoing, download):
         for target in build.targets():
@@ -1409,6 +1706,15 @@ class CookerCall:
         )
         generate_parser.set_defaults(func=self.generate)
 
+        # `attest` command
+        attest_parser = subparsers.add_parser(
+            "attest", help="generate SLSA provenance for previously built images"
+        )
+        attest_parser.add_argument(
+            "builds", help="build-configurations to attest", nargs="*"
+        )
+        attest_parser.set_defaults(func=self.attest)
+
         # `show` command
         show = subparsers.add_parser("show", help="show builds and targets information")
         show.add_argument(
@@ -1687,12 +1993,19 @@ class CookerCall:
             self.clargs.keepgoing,
             self.clargs.download,
         )
+        if self.menu.get("attest"):
+            self.commands.attest(self.clargs.builds)
 
     def generate(self):
         if not self.menu:
             fatal_error("generate needs a menu")
 
         self.commands.generate()
+
+    def attest(self):
+        if not self.menu:
+            fatal_error("attest needs a menu")
+        self.commands.attest(self.clargs.builds)
 
     def show(self):
         if not self.menu:
