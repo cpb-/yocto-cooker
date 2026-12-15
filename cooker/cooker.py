@@ -1117,8 +1117,10 @@ class CookerCommands:
 
     @staticmethod
     def timestamp():
-        return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
-            "+00:00", "Z"
+        return (
+            datetime.now(timezone.utc)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z")
         )
 
     def effective_menu_digest(self):
@@ -1146,9 +1148,7 @@ class CookerCommands:
             return "urn:yocto-cooker:source:" + quote(source_id, safe="")
         if parsed.scheme:
             netloc = parsed.netloc.rsplit("@", 1)[-1]
-            public_url = parsed._replace(
-                netloc=netloc, query="", fragment=""
-            ).geturl()
+            public_url = parsed._replace(netloc=netloc, query="", fragment="").geturl()
             return "git+" + public_url
         return "urn:yocto-cooker:source:" + quote(source_id, safe="")
 
@@ -1163,9 +1163,7 @@ class CookerCommands:
                 ["git", "rev-parse", "HEAD"], local_dir
             )
             if revision.returncode != 0:
-                fatal_error(
-                    f"source directory {local_dir} is not a Git repository"
-                )
+                fatal_error(f"source directory {local_dir} is not a Git repository")
 
             status = CookerCall.os.subprocess_run(
                 ["git", "status", "--porcelain", "--untracked-files=all"],
@@ -1183,9 +1181,7 @@ class CookerCommands:
                 {
                     "uri": self.source_provenance_uri(source, local_dir),
                     "name": source_id,
-                    "digest": {
-                        "gitCommit": revision.stdout.decode("utf-8").strip()
-                    },
+                    "digest": {"gitCommit": revision.stdout.decode("utf-8").strip()},
                 }
             )
         return dependencies
