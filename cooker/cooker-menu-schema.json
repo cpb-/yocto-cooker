@@ -37,6 +37,44 @@
             "type": "string",
             "minLength": 1,
             "uniqueItems": true
+        },
+        "hook": {
+            "type": "object",
+            "properties": {
+                "command": {"type": "string", "minLength": 1},
+                "args": {
+                    "type": "array",
+                    "items": {"type": "string"}
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["use", "ignore"]
+                },
+                "dir": {"type": "string", "minLength": 1},
+                "environment": {
+                    "type": "object",
+                    "patternProperties": {
+                        "^[A-Za-z_][A-Za-z0-9_]*$": {"type": "string"}
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "required": ["command"],
+            "additionalProperties": false
+        },
+        "hooks": {
+            "type": "object",
+            "properties": {
+                "pre-init": {"type": "array", "items": {"$ref": "#/definitions/hook"}},
+                "post-init": {"type": "array", "items": {"$ref": "#/definitions/hook"}},
+                "pre-update": {"type": "array", "items": {"$ref": "#/definitions/hook"}},
+                "post-update": {"type": "array", "items": {"$ref": "#/definitions/hook"}},
+                "pre-generate": {"type": "array", "items": {"$ref": "#/definitions/hook"}},
+                "post-generate": {"type": "array", "items": {"$ref": "#/definitions/hook"}},
+                "pre-build": {"type": "array", "items": {"$ref": "#/definitions/hook"}},
+                "post-build": {"type": "array", "items": {"$ref": "#/definitions/hook"}}
+            },
+            "additionalProperties": false
         }
     },
 
@@ -145,6 +183,10 @@
 
         "notes": {
             "$ref": "#/definitions/notes"
+        },
+
+        "hooks": {
+            "$ref": "#/definitions/hooks"
         },
 
         "override_distro": {
