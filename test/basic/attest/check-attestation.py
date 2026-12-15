@@ -23,9 +23,7 @@ assert statement["predicate"]["runDetails"]["metadata"]["finishedOn"]
 
 dependencies = statement["predicate"]["buildDefinition"]["resolvedDependencies"]
 source = next(
-    item
-    for item in dependencies
-    if item["uri"] == "urn:customer:source:private-layer"
+    item for item in dependencies if item["uri"] == "urn:customer:source:private-layer"
 )
 assert source["digest"]["gitCommit"] == source_revision
 assert "private.example.invalid" not in attestation_path.read_text(encoding="utf-8")
