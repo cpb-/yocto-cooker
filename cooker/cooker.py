@@ -13,7 +13,7 @@ import shutil
 import sys
 import uuid
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import file_digest
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -1114,11 +1114,7 @@ class CookerCommands:
 
     @staticmethod
     def timestamp():
-        return (
-            datetime.now(timezone.utc)
-            .isoformat(timespec="seconds")
-            .replace("+00:00", "Z")
-        )
+        return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
     def effective_menu_digest(self):
         menu = json.dumps(
