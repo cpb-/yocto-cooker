@@ -1,0 +1,108 @@
+set -e
+
+mkdir init-hooks
+cat > menu.json <<EOF
+{
+    "sources": [],
+    "builds": {
+        "first": {"target": ["target-one", "target-two"]},
+        "second": {"target": "target-three"}
+    },
+    "hooks": {
+        "pre-init": [
+            {
+                "command": "/bin/sh",
+                "args": ["$S/hook-recorder.sh", "pre-init"],
+                "dir": "init-hooks"
+            }
+        ],
+        "post-init": [
+            {"command": "/bin/sh", "args": ["$S/hook-recorder.sh", "post-init"]}
+        ],
+        "pre-update": [
+            {
+                "command": "/bin/sh",
+                "args": ["$S/hook-recorder.sh", "ignored", "23"],
+                "status": "ignore"
+            },
+            {"command": "/bin/sh", "args": ["$S/hook-recorder.sh", "pre-update"]}
+        ],
+        "post-update": [
+            {"command": "/bin/sh", "args": ["$S/hook-recorder.sh", "post-update"]}
+        ],
+        "pre-generate": [
+            {"command": "/bin/sh", "args": ["$S/hook-recorder.sh", "pre-generate"]}
+        ],
+        "post-generate": [
+            {
+                "command": "/bin/sh",
+                "args": ["$S/hook-recorder.sh", "post-generate"],
+                "environment": {"HOOK_VALUE": "generate"}
+            }
+        ],
+        "pre-build": [
+            {
+                "command": "/bin/sh",
+                "args": ["$S/hook-recorder.sh", "pre-build"],
+                "dir": "hook-dir",
+                "environment": {"HOOK_VALUE": "build"}
+            }
+        ],
+        "post-build": [
+            {"command": "/bin/sh", "args": ["$S/hook-recorder.sh", "post-build"]}
+        ]
+    }
+}
+EOF
+
+cooker init menu.json
+textInFile init-hooks/hooks.log '^pre-init[|][|]$' 1
+textInFile hooks.log '^post-init[|][|]$' 1
+
+cooker update
+textInFile hooks.log '^ignored[|][|]$' 1
+textInFile hooks.log '^pre-update[|][|]$' 1
+textInFile hooks.log '^post-update[|][|]$' 1
+
+cooker generate
+textInFile builds/build-first/hooks.log '^pre-generate[|]first[|]$' 1
+textInFile builds/build-first/hooks.log '^post-generate[|]first[|]generate$' 1
+textInFile builds/build-second/hooks.log '^post-generate[|]second[|]generate$' 1
+
+mkdir -p builds/build-first/hook-dir builds/build-second/hook-dir
+mkdir -p layers/poky
+cat > layers/poky/oe-init-build-env <<'EOF'
+cd "$1"
+EOF
+cat > bitbake <<EOF
+#!/bin/sh
+exit 0
+EOF
+chmod +x bitbake
+PATH=$T:$PATH
+export PATH
+
+cooker build
+textInFile builds/build-first/hook-dir/hooks.log '^pre-build[|]first[|]build$' 1
+textInFile builds/build-first/hooks.log '^post-build[|]first[|]$' 1
+textInFile builds/build-second/hooks.log '^post-build[|]second[|]$' 1
+
+# A non-zero exit status fails by default and prevents the post-hook.
+cat > failure-menu.json <<EOF
+{
+    "sources": [],
+    "builds": {},
+    "hooks": {
+        "pre-update": [
+            {"command": "/bin/sh", "args": ["$S/hook-recorder.sh", "failure", "7"]}
+        ],
+        "post-update": [
+            {"command": "/bin/sh", "args": ["$S/hook-recorder.sh", "must-not-run"]}
+        ]
+    }
+}
+EOF
+cooker init -f failure-menu.json
+expect_fail cooker update
+textInFile hooks.log '^failure[|][|]$' 1
+textInFile hooks.log '^must-not-run[|][|]$' 0
