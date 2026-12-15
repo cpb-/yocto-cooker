@@ -59,6 +59,10 @@
                             },
                             {
                                 "type": "string",
+                                "pattern": "^file://.*$"
+                            },
+                            {
+                                "type": "string",
                                 "pattern": ".*@.*:.*\\.git$"
                             }
                         ]
