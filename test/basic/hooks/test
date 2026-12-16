@@ -70,8 +70,8 @@ textInFile builds/build-first/hooks.log '^post-generate[|]first[|]generate$' 1
 textInFile builds/build-second/hooks.log '^post-generate[|]second[|]generate$' 1
 
 mkdir -p builds/build-first/hook-dir builds/build-second/hook-dir
-mkdir -p layers/poky
-cat > layers/poky/oe-init-build-env <<'EOF'
+mkdir -p sources/poky
+cat > sources/poky/oe-init-build-env <<'EOF'
 cd "$1"
 EOF
 cat > bitbake <<EOF

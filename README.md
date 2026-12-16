@@ -148,7 +148,7 @@ You can call `cooker` with a single command to build the whole content
 of a menu file:
 
 ```
-$ cooker  cook  /path/to/yocto-cooker/sample-menus/pi3-sample-menu.json
+$ cooker  cook  /path/to/yocto-cooker/sample-menus/raspberrypi5-sample-menu-wrynose.json
 ```
 
 Or you can proceed by using the low-level commands:
@@ -156,7 +156,7 @@ Or you can proceed by using the low-level commands:
 First, ask `cooker` to `initialize` the project-dir.
 
 ```
-$ cooker  init  /path/to/yocto-cooker/sample-menus/pi3-sample-menu.json
+$ cooker  init  /path/to/yocto-cooker/sample-menus/raspberrypi5-sample-menu-wrynose.json
 ```
 
 Then let `cooker` download the layers mentioned in the menu.
@@ -179,9 +179,9 @@ When this is done, the directory-structure should looks like this:
 
 ```
 $ ls
-build-pi3 layers
-$ ls layers
-meta-openembedded  meta-raspberrypi  poky
+builds sources
+$ ls sources
+bitbake meta-openembedded  meta-raspberrypi  meta-yocto  openembedded-core
 ```
 
 Then you can run a full build with:
@@ -197,11 +197,11 @@ the build will complete with:
 Build Configuration:
 BB_VERSION           = "1.44.0"
 BUILD_SYS            = "x86_64-linux"
-NATIVELSBSTRING      = "ubuntu-18.04"
+NATIVELSBSTRING      = "ubuntu-26.04"
 TARGET_SYS           = "arm-poky-linux-gnueabi"
-MACHINE              = "raspberrypi3"
+MACHINE              = "raspberrypi5"
 DISTRO               = "poky"
-DISTRO_VERSION       = "3.0.1"
+DISTRO_VERSION       = "6.0.4"
 TUNE_FEATURES        = "arm vfp cortexa7 neon vfpv4 thumb callconvention-hard"
 TARGET_FPU           = "hard"
 meta
@@ -220,27 +220,31 @@ NOTE: Tasks Summary: Attempted 3513 tasks of which 3189 didn't need to be rerun 
 The image to write to your SD-card is:
 
 ```
-build-pi3/tmp/deploy/images/raspberrypi3/core-image-base-raspberrypi3.rpi-sdimg
+builds/build-pi5/tmp/deploy/images/raspberrypi5/core-image-base-raspberrypi5.rpi-sdimg
 ```
 
 
 ## Directory map
 
-`cooker` downloads the needed layers in the `layers` directory (by default) and
+`cooker` downloads the needed sources in the `sources` directory (by default) and
 creates the build-sub-directories into the `builds` directory.  For example,
 after running `cooker init <menu-file>; cooker update; cooker generate`, the working
 directory might contain:
 
+The source directory can be changed with `cooker init -l`. Existing projects keep
+the directory stored in their `.cookerconfig`.
+
 ```
-./---+---layers--+--- poky/
+./---+---sources-+--- bitbake/
      |           +--- meta-openembedded/
      |           +--- meta-raspberrypi/
-     |           +--- meta-sunxi/
+     |           +--- meta-yocto/
+     |           +--- openembedded-core/
      |           +--- meta-custom-layer/
      |
      +---builds--+--- build-bananapi/
-     |           +--- build-pi3/
      |           +--- build-pi4/
+     |           +--- build-pi5/
      |
      +-download--+- (packages dowloaded by bitbake)
      |
@@ -252,13 +256,10 @@ directory might contain:
 
 The menu file follows the JSON syntax and contains three main parts:
 
-- `sources`: which describes how to download the required versions of the
- layers,
-- `layers`: (optional) the list of the layers used globally for all targets
- or on a per-target-base
+- `sources`: which describes how to download the required versions of the layers and bitbake repositories
+- `layers`: (optional) the list of the layers used globally for all targets or on a per-target-base
 - `builds`: a collection of build-configurations to build.
-- `local.conf`: a list of lines to be used in the configuration files of all
-  build-configs (more on this below).
+- `local.conf`: a list of lines to be used in the configuration files of all build-configs (more on this below).
 
 ### Base repositories
 

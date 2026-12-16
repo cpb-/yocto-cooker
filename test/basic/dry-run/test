@@ -30,13 +30,13 @@ diff $S/output.ref output
 ########################
 # Test override distro #
 ########################
-# Erase layers directory if exists
-rm -rf layers
+# Erase sources directory if exists
+rm -rf sources
 
 # Simulate layers directory for override distro
-mkdir -p layers/poky/
-mkdir -p layers/meta-yocto/meta-poky/conf/templates/default
-touch layers/meta-yocto/meta-poky/conf/templates/default/local.conf.sample
+mkdir -p sources/poky/
+mkdir -p sources/meta-yocto/meta-poky/conf/templates/default
+touch sources/meta-yocto/meta-poky/conf/templates/default/local.conf.sample
 
 # Call cooker cook with a menu that contains an override distro
 cooker --dry-run cook $S/override-menu.json > output.txt

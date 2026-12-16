@@ -39,7 +39,7 @@ fileExists .cookerconfig
 # The `.cookerconfig` file is correct.
 linesInFile .cookerconfig 8
 textInFile .cookerconfig $S'/menu.json",' 1
-textInFile .cookerconfig '"layer-dir": "layers",' 1
+textInFile .cookerconfig '"layer-dir": "sources",' 1
 textInFile .cookerconfig '"build-dir": "builds",' 1
 textInFile .cookerconfig '"dl-dir": "downloads"' 1
 textInFile .cookerconfig '"sstate-dir": "sstate-cache"' 1

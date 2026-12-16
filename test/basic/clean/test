@@ -36,14 +36,14 @@ EOF
 cooker init -f menu.json
 
 # `cooker clean recipe` fails without Poky `oe-init-build-env` script.
-rm -f layers/poky/oe-init-build-env
-rm -f layers/poky/meta-poky
+rm -f sources/poky/oe-init-build-env
+rm -f sources/poky/meta-poky
 
 expect_fail cooker clean recipe
 
 # Add poky and bitbake
-mkdir -p layers/poky
-touch layers/poky/oe-init-build-env
+mkdir -p sources/poky
+touch sources/poky/oe-init-build-env
 cat > bitbake <<-EOF
 	#! /bin/sh
 	exit \${bitbake_result}
@@ -52,8 +52,8 @@ chmod +x bitbake
 PATH=.:$PATH
 
 # Add `local.conf.sample` file
-mkdir -p layers/poky/meta-poky/conf
-cat > layers/poky/meta-poky/conf/local.conf.sample <<- EOF
+mkdir -p sources/poky/meta-poky/conf
+cat > sources/poky/meta-poky/conf/local.conf.sample <<- EOF
   CONF_VERSION = "1"
 EOF
 
@@ -113,7 +113,7 @@ cat > bitbake <<-EOF
 	exit 0
 EOF
 
-cat > layers/poky/oe-init-build-env <<-EOF
+cat > sources/poky/oe-init-build-env <<-EOF
 	#! /bin/sh
 	echo "\$@" >> poky.log
 EOF

@@ -72,7 +72,7 @@ class Config:
     DEFAULT_CONFIG = {
         "menu": "",
         "additional_menus": list(),
-        "layer-dir": "layers",
+        "layer-dir": "sources",
         "build-dir": "builds",
         "dl-dir": "downloads",
         "sstate-dir": "sstate-cache",
@@ -1623,7 +1623,7 @@ class CookerCall:
             help="work on immutable copies of the provided menu files",
         )
         init_parser.add_argument(
-            "-l", "--layer-dir", help="path where layers will saved/cloned"
+            "-l", "--layer-dir", help="path where sources will be saved/cloned"
         )
         init_parser.add_argument(
             "-b", "--build-dir", help="path where the build-directories will be placed"
