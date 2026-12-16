@@ -9,7 +9,7 @@ EOF
 cooker init -f poky.json
 cooker generate
 textInFile builds/build-qemu/conf/local.conf 'DISTRO \?= "poky"' 1
-textInFile builds/build-qemu/conf/bblayers.conf 'layers/poky/meta' 1
+textInFile builds/build-qemu/conf/bblayers.conf 'sources/poky/meta' 1
 
 # The new separate-repository menu needs no base-distribution setting.
 cat > separate.json <<'EOF'
@@ -25,7 +25,7 @@ EOF
 cooker init -f separate.json
 cooker generate
 textInFile builds/build-qemu/conf/local.conf 'DISTRO \?= ""' 1
-textInFile builds/build-qemu/conf/bblayers.conf 'layers/openembedded-core/meta' 1
+textInFile builds/build-qemu/conf/bblayers.conf 'sources/openembedded-core/meta' 1
 
 # A mirror URL is fine when dir selects the expected checkout name.
 cat > mirror.json <<'EOF'

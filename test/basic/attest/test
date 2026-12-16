@@ -1,7 +1,7 @@
 set -e
 
-mkdir -p layers/poky/meta
-cd layers/poky
+mkdir -p sources/poky/meta
+cd sources/poky
 git init -q
 git config user.name test
 git config user.email test@example.com

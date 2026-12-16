@@ -1,20 +1,20 @@
 # build: .virtual-base
 #  used layers
-#   - meta-base (/layers/meta-base)
+#   - meta-base (/sources/meta-base)
 #  local.conf entries
 #   - BASE = base
 # build .virtual-base has no target
 # builds ancestors: ['root', 'base']
 # build: .virtual-multi
 #  used layers
-#   - meta-base (/layers/meta-base)
+#   - meta-base (/sources/meta-base)
 #  local.conf entries
 #   - BASE = base
 # build .virtual-multi has no target
 # builds ancestors: ['root', 'base']
 # build: base
 #  used layers
-#   - meta-base (/layers/meta-base)
+#   - meta-base (/sources/meta-base)
 #  local.conf entries
 #   - BASE = base
 # build base has no target
@@ -25,17 +25,17 @@
 # build root has no target
 # build: target1 (bakes virtual-base-target)
 #  used layers
-#   - meta-base (/layers/meta-base)
-#   - meta-target1-1 (/layers/meta-target1-1)
-#   - meta-target1-2 (/layers/meta-target1-2)
+#   - meta-base (/sources/meta-base)
+#   - meta-target1-1 (/sources/meta-target1-1)
+#   - meta-target1-2 (/sources/meta-target1-2)
 #  local.conf entries
 #   - BASE = base
 #   - MACHINE = one
-#   . layers/poky/oe-init-build-env builds/build-target1
+#   . sources/poky/oe-init-build-env builds/build-target1
 # builds ancestors: ['root', 'base', '.virtual-base']
 # build: target2
 #  used layers
-#   - meta-base (/layers/meta-base)
+#   - meta-base (/sources/meta-base)
 #  local.conf entries
 #   - BASE = base
 #   - MACHINE = two
@@ -43,27 +43,27 @@
 # builds ancestors: ['root', 'base']
 # build: target3 (bakes target3)
 #  used layers
-#   - meta-base (/layers/meta-base)
+#   - meta-base (/sources/meta-base)
 #  local.conf entries
 #   - BASE = base
 #   - MACHINE = three
-#   . layers/poky/oe-init-build-env builds/build-target3
+#   . sources/poky/oe-init-build-env builds/build-target3
 # builds ancestors: ['root', 'base', '.virtual-base']
 # build: target4 (bakes virtual-multi-target-1, virtual-multi-target-2)
 #  used layers
-#   - meta-base (/layers/meta-base)
-#   - meta-target4-1 (/layers/meta-target4-1)
-#   - meta-target4-2 (/layers/meta-target4-2)
+#   - meta-base (/sources/meta-base)
+#   - meta-target4-1 (/sources/meta-target4-1)
+#   - meta-target4-2 (/sources/meta-target4-2)
 #  local.conf entries
 #   - BASE = base
 #   - MACHINE = four
-#   . layers/poky/oe-init-build-env builds/build-target4
+#   . sources/poky/oe-init-build-env builds/build-target4
 # builds ancestors: ['root', 'base', '.virtual-multi']
 # build: target5 (bakes target5)
 #  used layers
-#   - meta-base (/layers/meta-base)
+#   - meta-base (/sources/meta-base)
 #  local.conf entries
 #   - BASE = base
 #   - MACHINE = five
-#   . layers/poky/oe-init-build-env builds/build-target5
+#   . sources/poky/oe-init-build-env builds/build-target5
 # builds ancestors: ['root', 'base', '.virtual-multi']
