@@ -294,9 +294,11 @@ Each object of the array describes one layer.
 The following attributes can be used:
 
 - `url`: the URL used to download the layer. This attribute is mandatory. Local
-  Git repositories can use a `file://` URL, for example
-  `file:///srv/yocto-mirrors/meta-custom.git`. The `dir` property is recommended
-  with local URLs to choose the layer checkout directory explicitly.
+Git repositories can use a `file://` URL, for example
+`file:///srv/yocto-mirrors/meta-custom.git`. The `dir` property is recommended
+with local URLs to choose the layer checkout directory explicitly. Note that
+with Git’s default security settings, relative submodule URLs that resolve to
+local paths may be rejected.
 - `method`: the way to handle the versioning of the layer. `cooker` is currently
 developed mainly for `git`. Other methods will be available in the future.
 The `ignore` method tells `cooker` to not download anything and to consider that
