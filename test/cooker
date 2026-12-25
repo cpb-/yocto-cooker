@@ -6,7 +6,7 @@ import sys
 # realpath resolves links
 thisdir = os.path.dirname(os.path.realpath(sys.argv[0]))
 
-sys.path.append(os.path.join(thisdir, ".."))
+sys.path.insert(0, os.path.join(thisdir, ".."))
 
 # ruff: noqa: E402
 from cooker.cooker import main
