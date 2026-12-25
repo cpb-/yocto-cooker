@@ -1,0 +1,35 @@
+set -e
+
+# Create a local Git repository to use as the source URL.
+mkdir source
+cd source
+git init -q
+git config user.name test
+git config user.email test@example.com
+echo 'local source' > source.txt
+git add source.txt
+git commit -q -m 'initial commit'
+revision=$(git rev-parse HEAD)
+git clone -q --bare . "$T/source.git"
+cd ..
+
+cat > menu.json <<EOF
+{
+    "sources": [
+        {
+            "method": "git",
+            "url": "file://$T/source.git",
+            "rev": "$revision",
+            "dir": "local-source"
+        }
+    ],
+    "builds": {}
+}
+EOF
+
+cooker init menu.json
+cooker update
+
+actual_revision=$(git -C layers/local-source rev-parse HEAD)
+assert_eq "$revision" "$actual_revision"
+fileExists layers/local-source/source.txt
