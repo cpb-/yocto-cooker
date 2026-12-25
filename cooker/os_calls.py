@@ -1,4 +1,5 @@
 import os
+import shlex
 import subprocess
 import sys
 from abc import ABC, abstractmethod
@@ -42,7 +43,7 @@ class OsCallsBase(ABC):
 
     @staticmethod
     @abstractmethod
-    def subprocess_run(args, cwd, capture_output=True):
+    def subprocess_run(args, cwd, capture_output=True, env=None):
         pass
 
 
@@ -76,8 +77,17 @@ class OsCalls(OsCallsBase):
         return os.execv(shell, args)
 
     @staticmethod
-    def subprocess_run(args, cwd, capture_output=True):
-        return subprocess.run(args, capture_output=capture_output, cwd=cwd, check=False)
+    def subprocess_run(args, cwd, capture_output=True, env=None):
+        process_environment = os.environ.copy()
+        if env:
+            process_environment.update(env)
+        return subprocess.run(
+            args,
+            capture_output=capture_output,
+            cwd=cwd,
+            check=False,
+            env=process_environment,
+        )
 
 
 class DryRunOsCalls(OsCallsBase):
@@ -117,9 +127,13 @@ class DryRunOsCalls(OsCallsBase):
         return True
 
     @staticmethod
-    def subprocess_run(args, cwd, capture_output=True):
+    def subprocess_run(args, cwd, capture_output=True, env=None):
         if cwd is not None:
             print("cd " + cwd)
-        print(" ".join(args))
+        if env:
+            command = [f"{name}={value}" for name, value in env.items()] + args
+            print("env " + shlex.join(command))
+        else:
+            print(" ".join(args))
         sys.stdout.flush()
         return subprocess.CompletedProcess(args, 0, stderr="")

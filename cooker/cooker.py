@@ -481,6 +481,48 @@ class CookerCommands:
             "explicitly in the menu."
         )
 
+    def run_hooks(self, event, build=None):
+        """Run hooks for a lifecycle event, in menu order."""
+        hooks = self.menu.get("hooks", {}).get(event, [])
+        if not hooks:
+            return
+
+        default_dir = build.dir() if build else self.config.project_root()
+        if build and not CookerCall.os.directory_exists(default_dir):
+            CookerCall.os.create_directory(default_dir)
+
+        for hook in hooks:
+            command = [hook["command"], *hook.get("args", [])]
+            directory = hook.get("dir", "")
+            if not os.path.isabs(directory):
+                directory = os.path.join(default_dir, directory)
+            directory = os.path.realpath(directory)
+            environment = hook.get("environment", {}).copy()
+            environment["COOKER_PROJECT_DIR"] = os.path.realpath(
+                self.config.project_root()
+            )
+            if build:
+                environment["BUILD_NAME"] = build.name()
+
+            info(f"Running {event} hook:", shlex.join(command))
+            try:
+                complete = CookerCall.os.subprocess_run(
+                    command, directory, capture_output=False, env=environment
+                )
+            except OSError as e:
+                fatal_error(f"Unable to execute {event} hook:", command[0], e)
+
+            if complete.returncode != 0:
+                if hook.get("status", "use") == "ignore":
+                    warn(
+                        f"{event} hook returned {complete.returncode}; "
+                        "ignoring the exit status"
+                    )
+                else:
+                    fatal_error(
+                        f"{event} hook failed with exit status {complete.returncode}"
+                    )
+
     def init(
         self,
         menu_name: str,
@@ -493,6 +535,7 @@ class CookerCommands:
         immutable=None,
     ):
         """cooker-command 'init': (re)set the configuration file"""
+        self.run_hooks("pre-init")
         mutable = not immutable
         self.config.set_menu(menu_name, mutable=mutable)
         self.config.set_additional_menus(additional_menus, mutable=mutable)
@@ -514,12 +557,15 @@ class CookerCommands:
             additional_menus = list()
 
         self.config.save()
+        self.run_hooks("post-init")
 
     def update(self):
+        self.run_hooks("pre-update")
         info("Update layers in project directory")
 
         for source in self.menu["sources"]:
             self.update_source(source)
+        self.run_hooks("post-update")
 
     def local_dir_from_source(self, source):
         if "dir" in source:
@@ -834,7 +880,9 @@ class CookerCommands:
 
         for build in BuildConfiguration.ALL.values():
             if build.buildable():
+                self.run_hooks("pre-generate", build)
                 self.prepare_build_directory(build)
+                self.run_hooks("post-generate", build)
 
     def generate_distro_base_dir_path(self):
         """
@@ -1060,7 +1108,9 @@ class CookerCommands:
         debug("Building build-configurations")
 
         for build in self.get_buildable_builds(builds):
+            self.run_hooks("pre-build", build)
             self.build_targets(build, sdk, keepgoing, download)
+            self.run_hooks("post-build", build)
 
     def build_targets(self, build, sdk, keepgoing, download):
         for target in build.targets():

@@ -318,6 +318,47 @@ update if an `url` is present. But this is not as reproducible as giving a
 fixed `rev` number or tag.
 
 
+### Hooks
+
+Menus may define in the `hooks` section some commands to run on specific events.
+Each event contains an ordered array of commands. The `command` is executed
+directly by `cooker` and `args` is an optional array of arguments.
+
+The supported events are `pre-init`, `post-init`, `pre-update`, `post-update`,
+`pre-generate`, `post-generate`, `pre-build`, and `post-build`. Init and update
+hooks run once per command in the project directory by default. Generate and
+build hooks run once for each buildable configuration; their default directory
+is that build's directory, and `BUILD_NAME` contains its name. A facultative
+`dir` could be added (it is resolved the event's default directory).
+
+The process inherits Cooker’s environment. Values in the optional `environment`
+object override inherited variables. Cooker sets `COOKER_PROJECT_DIR` to the
+absolute project directory for every hook, and sets `BUILD_NAME` for generate
+and build hooks.
+
+The optional `status` attribute defaults to `use`, which makes a non-zero
+command exit status fail `cooker`. Set it to `ignore` to log a warning and
+continue. Failure to start a command remains an error.
+
+```json
+"hooks": {
+    "post-build": [
+        {
+            "command": "/bin/sh",
+            "args": [
+                 "-c",
+                 "exec \"$COOKER_PROJECT_DIR/scripts/sign-image\" --format sha512"
+             ],
+            "environment": {"SIGNING_PROFILE": "release"}
+        }
+    ]
+}
+```
+
+Hooks run directly without a shell, so this example uses `/bin/sh` to expand
+`COOKER_PROJECT_DIR` in the script path.
+
+
 ### Common layers
 
 This section contains an array of layers common to all build-configurations.
