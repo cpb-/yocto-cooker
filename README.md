@@ -332,10 +332,11 @@ is that build's directory, and `BUILD_NAME` contains its name. A facultative
 `dir` could be added (it is resolved the event's default directory).
 
 The process inherits Cooker’s environment. Values in the optional `environment`
-object override inherited variables. Cooker sets `BUILD_NAME` variable for
-generate and build hooks.
+object override inherited variables. Cooker sets `COOKER_PROJECT_DIR` to the
+absolute project directory for every hook, and sets `BUILD_NAME` for generate
+and build hooks.
 
-The facultative `status` attribute defaults to `use`, which makes a non-zero
+The optional `status` attribute defaults to `use`, which makes a non-zero
 command exit status fail `cooker`. Set it to `ignore` to log a warning and
 continue. Failure to start a command remains an error.
 
@@ -343,13 +344,20 @@ continue. Failure to start a command remains an error.
 "hooks": {
     "post-build": [
         {
-            "command": "./scripts/sign-image",
-            "args": ["--format", "sha512"],
+            "command": "/bin/sh",
+            "args": [
+                 "-c",
+                 "exec \"$COOKER_PROJECT_DIR/scripts/sign-image\" --format sha512"
+             ],
             "environment": {"SIGNING_PROFILE": "release"}
         }
     ]
 }
 ```
+
+Hooks run directly without a shell, so this example uses `/bin/sh` to expand
+`COOKER_PROJECT_DIR` in the script path.
+
 
 ### Common layers
 
