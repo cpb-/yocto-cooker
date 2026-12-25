@@ -106,3 +106,19 @@ cooker init -f failure-menu.json
 expect_fail cooker update
 textInFile hooks.log '^failure[|][|]$' 1
 textInFile hooks.log '^must-not-run[|][|]$' 0
+
+# A command that cannot be started fails even when its status is ignored.
+cat > start-failure-menu.json <<EOF
+{
+    "sources": [],
+    "builds": {},
+    "hooks": {
+        "pre-update": [
+            {"command": "$T/missing-hook-command", "status": "ignore"}
+        ]
+    }
+}
+EOF
+cooker init -f start-failure-menu.json
+expect_fail cooker update > start-failure.log 2>&1
+textInFile start-failure.log 'Unable to execute pre-update hook:' 1
