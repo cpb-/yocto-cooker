@@ -23,10 +23,14 @@ assert statement["predicate"]["runDetails"]["metadata"]["finishedOn"]
 
 dependencies = statement["predicate"]["buildDefinition"]["resolvedDependencies"]
 source = next(
-    item for item in dependencies if item["uri"] == "urn:customer:source:private-layer"
+    item
+    for item in dependencies
+    if item["uri"] == "git+https://private.example.invalid/company/private-layer.git"
 )
 assert source["digest"]["gitCommit"] == source_revision
-assert "private.example.invalid" not in attestation_path.read_text(encoding="utf-8")
+attestation_text = attestation_path.read_text(encoding="utf-8")
+assert "test-user" not in attestation_text
+assert "test-password" not in attestation_text
 
 expected_paths = {
     "install-image": build_dir / "tmp/deploy/images/qemu/install.wic",

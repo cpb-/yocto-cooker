@@ -15,6 +15,13 @@ revision=$(git rev-parse HEAD)
 git clone -q --bare . "$T/poky.git"
 cd ../..
 rm -rf layers/poky
+credentialed_source_url='https://test-user:test-password@private.example.invalid/company/private-layer.git'
+cat > "$T/gitconfig" <<EOF
+[url "file://$T/poky.git"]
+    insteadOf = $credentialed_source_url
+EOF
+GIT_CONFIG_GLOBAL=$T/gitconfig
+export GIT_CONFIG_GLOBAL
 
 cat > menu.json <<EOF
 {
@@ -22,9 +29,8 @@ cat > menu.json <<EOF
     "sources": [
         {
             "method": "git",
-            "url": "file://$T/poky.git",
-            "dir": "poky",
-            "provenance-uri": "urn:customer:source:private-layer"
+            "url": "$credentialed_source_url",
+            "dir": "poky"
         }
     ],
     "builds": {
