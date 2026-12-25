@@ -55,6 +55,11 @@ EOF
 cat > bitbake <<'EOF'
 #!/bin/sh
 set -e
+for arg in "$@"; do
+    if [ "$arg" = "--runall=fetch" ]; then
+        exit 0
+    fi
+done
 mkdir -p tmp/deploy/images/qemu
 printf 'install-image\n' > tmp/deploy/images/qemu/install.wic
 printf 'update-image\n' > tmp/deploy/images/qemu/update.tar.bz2
@@ -79,6 +84,37 @@ mv signed-image.wic builds/build-image/tmp/deploy/images/qemu/install.wic
 filesExist builds/build-image/attestations 'attestation-*.json' 1
 cooker attest image
 filesExist builds/build-image/attestations 'attestation-*.json' 2
+
+# Download-only runs do not create or verify attestations without built subjects.
+cat > download-menu.json <<EOF
+{
+    "base-distribution": "poky",
+    "sources": [
+        {"method": "git", "url": "file://$T/poky.git", "dir": "poky"}
+    ],
+    "builds": {
+        "build-download": {"target": "test-image", "layers": ["poky/meta"]},
+        "cook-download": {"target": "test-image", "layers": ["poky/meta"]}
+    },
+    "attest": {
+        "subjects": [
+            {"name": "install-image", "path": "tmp/deploy/images/qemu/install.wic"},
+            {"name": "update-image", "path": "tmp/deploy/images/qemu/update.tar.bz2"}
+        ]
+    }
+}
+EOF
+cooker init -f download-menu.json
+cooker generate
+cooker build -d build-download
+filesExist builds/build-build-download '.cooker-build.json' 0
+filesExist builds/build-build-download 'install.wic' 0
+dirsExist builds/build-build-download 'attestations' 0
+
+cooker cook -d download-menu.json cook-download
+filesExist builds/build-cook-download '.cooker-build.json' 0
+filesExist builds/build-cook-download 'install.wic' 0
+dirsExist builds/build-cook-download 'attestations' 0
 
 # The attestation section is required for the standalone command.
 cat > no-attest-menu.json <<EOF

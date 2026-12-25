@@ -1224,7 +1224,7 @@ class CookerCommands:
         debug("Building build-configurations")
 
         for build in self.get_buildable_builds(builds):
-            attestation_enabled = bool(self.menu.get("attest"))
+            attestation_enabled = bool(self.menu.get("attest")) and not download
             build_record = None
             started_on = self.timestamp()
             if attestation_enabled and not isinstance(CookerCall.os, DryRunOsCalls):
@@ -1985,7 +1985,7 @@ class CookerCall:
             self.clargs.keepgoing,
             self.clargs.download,
         )
-        if self.menu.get("attest"):
+        if self.menu.get("attest") and not self.clargs.download:
             self.commands.attest(self.clargs.builds)
 
     def generate(self):
