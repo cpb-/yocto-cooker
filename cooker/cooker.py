@@ -1284,7 +1284,7 @@ class CookerCommands:
                 selector["path"], f"path for attestation subject {name}"
             )
             matches = sorted(glob.glob(str(build_dir / pattern), recursive=True))
-            files = []
+            files = set()
             for match in matches:
                 path = Path(match).resolve()
                 if os.path.commonpath([str(build_dir), str(path)]) != str(build_dir):
@@ -1293,14 +1293,14 @@ class CookerCommands:
                         "the build directory"
                     )
                 if path.is_file():
-                    files.append(path)
+                    files.add(path)
             if len(files) != 1:
                 fatal_error(
                     f"attestation subject {name} must match exactly one file; "
                     f"found {len(files)}"
                 )
 
-            with files[0].open("rb") as handle:
+            with next(iter(files)).open("rb") as handle:
                 digest = file_digest(handle, "sha256").hexdigest()
             subjects.append(
                 {

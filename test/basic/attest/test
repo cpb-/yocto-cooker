@@ -35,7 +35,7 @@ cat > menu.json <<EOF
     },
     "attest": {
         "subjects": [
-            {"name": "install-image", "path": "tmp/deploy/images/qemu/install.wic"},
+            {"name": "install-image", "path": "tmp/deploy/images/qemu/*.wic"},
             {"name": "update-image", "path": "tmp/deploy/images/qemu/update.tar.bz2"}
         ]
     },
@@ -68,6 +68,7 @@ elif [ "$build_dir" = "build-second" ]; then
     printf 'second-image\n' > tmp/deploy/images/qemu/second.wic
 else
     printf 'install-image\n' > tmp/deploy/images/qemu/install.wic
+    ln -s install.wic tmp/deploy/images/qemu/install-link.wic
     printf 'update-image\n' > tmp/deploy/images/qemu/update.tar.bz2
 fi
 EOF
