@@ -498,6 +498,7 @@ class CookerCommands:
                 directory = os.path.join(default_dir, directory)
             directory = os.path.realpath(directory)
             environment = hook.get("environment", {}).copy()
+            environment["COOKER_PROJECT_DIR"] = os.path.realpath(self.config.project_root())
             if build:
                 environment["BUILD_NAME"] = build.name()
 
