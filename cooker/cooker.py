@@ -608,8 +608,8 @@ class CookerCommands:
 
         local_dir, remote_dir = self.local_dir_from_source(source)
 
-        branch = source.setdefault("branch", "")
-        rev = source.setdefault("rev", "")
+        branch = source.get("branch", "")
+        rev = source.get("rev", "")
 
         if not os.path.isdir(local_dir):
             self.update_directory_initial(method, local_dir, remote_dir, branch, rev)

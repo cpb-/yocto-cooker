@@ -12,15 +12,17 @@ EOF
 git add meta/layer.conf oe-init-build-env
 git commit -q -m 'initial commit'
 revision=$(git rev-parse HEAD)
+git clone -q --bare . "$T/poky.git"
 cd ../..
+rm -rf layers/poky
 
 cat > menu.json <<EOF
 {
     "base-distribution": "poky",
     "sources": [
         {
-            "method": "ignore",
-            "url": "https://private.example.invalid/company/private-layer.git",
+            "method": "git",
+            "url": "file://$T/poky.git",
             "dir": "poky",
             "provenance-uri": "urn:customer:source:private-layer"
         }
