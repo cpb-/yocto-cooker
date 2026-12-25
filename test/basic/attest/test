@@ -61,8 +61,15 @@ for arg in "$@"; do
     fi
 done
 mkdir -p tmp/deploy/images/qemu
-printf 'install-image\n' > tmp/deploy/images/qemu/install.wic
-printf 'update-image\n' > tmp/deploy/images/qemu/update.tar.bz2
+build_dir=${PWD##*/}
+if [ "$build_dir" = "build-first" ]; then
+    printf 'first-image\n' > tmp/deploy/images/qemu/first.wic
+elif [ "$build_dir" = "build-second" ]; then
+    printf 'second-image\n' > tmp/deploy/images/qemu/second.wic
+else
+    printf 'install-image\n' > tmp/deploy/images/qemu/install.wic
+    printf 'update-image\n' > tmp/deploy/images/qemu/update.tar.bz2
+fi
 EOF
 chmod +x bitbake
 PATH=$T:$PATH
@@ -115,6 +122,46 @@ cooker cook -d download-menu.json cook-download
 filesExist builds/build-cook-download '.cooker-build.json' 0
 filesExist builds/build-cook-download 'install.wic' 0
 dirsExist builds/build-cook-download 'attestations' 0
+
+# Build-specific subject lists let different build configurations be attested.
+cat > multi-build-menu.json <<EOF
+{
+    "base-distribution": "poky",
+    "sources": [
+        {"method": "git", "url": "file://$T/poky.git", "dir": "poky"}
+    ],
+    "builds": {
+        "first": {
+            "target": "test-image",
+            "layers": ["poky/meta"],
+            "attest": {
+                "subjects": [
+                    {"name": "first-image", "path": "tmp/deploy/images/qemu/first.wic"}
+                ]
+            }
+        },
+        "second": {
+            "target": "test-image",
+            "layers": ["poky/meta"],
+            "attest": {
+                "subjects": [
+                    {"name": "second-image", "path": "tmp/deploy/images/qemu/second.wic"}
+                ]
+            }
+        }
+    }
+}
+EOF
+cooker cook multi-build-menu.json first second
+filesExist builds/build-first/attestations 'attestation-*.json' 1
+filesExist builds/build-second/attestations 'attestation-*.json' 1
+first_attestation=$(find builds/build-first/attestations -type f -name 'attestation-*.json')
+second_attestation=$(find builds/build-second/attestations -type f -name 'attestation-*.json')
+textInFile "$first_attestation" '"name": "first-image"' 1
+textInFile "$second_attestation" '"name": "second-image"' 1
+cooker attest first second
+filesExist builds/build-first/attestations 'attestation-*.json' 2
+filesExist builds/build-second/attestations 'attestation-*.json' 2
 
 # The attestation section is required for the standalone command.
 cat > no-attest-menu.json <<EOF

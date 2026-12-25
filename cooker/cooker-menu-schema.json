@@ -201,6 +201,10 @@
                             "$ref": "#/definitions/local.conf"
                         },
 
+                        "attest": {
+                            "$ref": "#/definitions/attest"
+                        },
+
                         "notes": {
                             "$ref": "#/definitions/notes"
                         }

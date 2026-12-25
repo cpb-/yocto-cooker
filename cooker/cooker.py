@@ -1220,11 +1220,16 @@ class CookerCommands:
             handle.write("\n")
         os.replace(temporary_path, path)
 
+    def attestation_config_for_build(self, build):
+        build_menu = self.menu.get("builds", {}).get(build.name(), {})
+        return build_menu.get("attest", self.menu.get("attest"))
+
     def build(self, builds, sdk, keepgoing, download):
         debug("Building build-configurations")
 
         for build in self.get_buildable_builds(builds):
-            attestation_enabled = bool(self.menu.get("attest")) and not download
+            attestation_config = self.attestation_config_for_build(build)
+            attestation_enabled = bool(attestation_config) and not download
             build_record = None
             started_on = self.timestamp()
             if attestation_enabled and not isinstance(CookerCall.os, DryRunOsCalls):
@@ -1251,7 +1256,7 @@ class CookerCommands:
                 ):
                     fatal_error("source repositories changed during the build")
                 build_record["subjects"] = self.resolve_attestation_subjects(
-                    build, self.menu["attest"]["subjects"]
+                    build, attestation_config["subjects"]
                 )
                 build_record["metadata"]["finishedOn"] = self.timestamp()
                 self.save_build_record(build, build_record)
@@ -1306,12 +1311,20 @@ class CookerCommands:
         return subjects
 
     def attest(self, builds):
-        attest_config = self.menu.get("attest")
-        if not attest_config:
-            fatal_error("attest needs an 'attest' section in the menu")
-
         selected_builds = self.get_buildable_builds(builds)
+        builds_with_attestation = []
         for build in selected_builds:
+            attest_config = self.attestation_config_for_build(build)
+            if not attest_config:
+                if builds:
+                    fatal_error(f"build {build.name()} has no 'attest' section")
+                continue
+            builds_with_attestation.append((build, attest_config))
+
+        if not builds_with_attestation:
+            fatal_error("attest needs an 'attest' section in the menu or on a build")
+
+        for build, attest_config in builds_with_attestation:
             if isinstance(CookerCall.os, DryRunOsCalls):
                 self.run_hooks("pre-attest", build)
                 info(f"Would generate SLSA provenance for build {build.name()}")
@@ -1985,8 +1998,14 @@ class CookerCall:
             self.clargs.keepgoing,
             self.clargs.download,
         )
-        if self.menu.get("attest") and not self.clargs.download:
-            self.commands.attest(self.clargs.builds)
+        if not self.clargs.download:
+            builds_to_attest = [
+                build.name()
+                for build in self.commands.get_buildable_builds(self.clargs.builds)
+                if self.commands.attestation_config_for_build(build)
+            ]
+            if builds_to_attest:
+                self.commands.attest(builds_to_attest)
 
     def generate(self):
         if not self.menu:

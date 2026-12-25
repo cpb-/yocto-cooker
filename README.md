@@ -366,18 +366,33 @@ Hooks run directly without a shell, so this example uses `/bin/sh` to expand
 ### Attestation
 
 An optional `attest` section enables SLSA provenance generation after builds
-when using `cooker cook`, or explicitly with `cooker attest [builds...]`. Each
-subject names one file pattern relative to the build directory; each pattern
-must match exactly one regular file. `output-dir` is relative to that build
-configuration and defaults to `attestations`.
+when using `cooker cook`, or explicitly with `cooker attest [builds...]`. It can
+be placed at the menu root to use the same subjects for every build, or inside a
+build configuration to attest that build separately. A build-level section
+overrides the menu-level section. Each subject names one file pattern relative
+to the build directory; each pattern must match exactly one regular file.
+`output-dir` is relative to that build configuration and defaults to
+`attestations`.
 
 ```json
-"attest": {
-    "subjects": [
-        {"name": "install-image", "path": "tmp/deploy/images/*/image.wic"},
-        {"name": "update-image", "path": "tmp/deploy/images/*/image.tar.bz2"}
-    ],
-    "output-dir": "attestations"
+"builds": {
+    "qemu-image": {
+        "target": "core-image-minimal",
+        "attest": {
+            "subjects": [
+                {"name": "image", "path": "tmp/deploy/images/qemu/image.wic"}
+            ],
+            "output-dir": "attestations"
+        }
+    },
+    "sdk-image": {
+        "target": "core-image-sato",
+        "attest": {
+            "subjects": [
+                {"name": "image", "path": "tmp/deploy/images/qemu/image-sato.wic"}
+            ]
+        }
+    }
 }
 ```
 
